@@ -24,3 +24,12 @@ logs/*
 .DS_Store
 .vscode/
 .idea/
+
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+*.pyc
+*.db
+logs/

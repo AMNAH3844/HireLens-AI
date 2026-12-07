@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echo voice</title>
+<style>
+  :root { --sand:#DFBE8B; --mauve:#8F5C64; --plum:#33091B; --teal:#072D33; --green:#3A7564; --sage:#9ABCAB; --cream:#FAF5EC; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--plum); background: transparent; }
+  .card { display:flex; align-items:center; gap:16px; padding:14px 18px; border-radius:20px;
+          background: linear-gradient(135deg, rgba(154,188,171,.28), rgba(223,190,139,.22) 60%, rgba(250,245,236,.9));
+          border:1px solid rgba(143,92,100,.25); box-shadow: 0 8px 24px rgba(7,45,51,.08), inset 0 1px 0 rgba(255,255,255,.7); }
+  .orb { flex:0 0 54px; height:54px; border-radius:50%; background: radial-gradient(circle at 30% 30%, #fff, var(--sage));
+         border:2px solid rgba(7,45,51,.15); transition: all .25s; }
+  .orb.speaking { background: radial-gradient(circle at 30% 30%, #fff, var(--green)); animation: pulse 1.1s infinite; }
+  .orb.listening { background: radial-gradient(circle at 30% 30%, #fff, var(--mauve)); animation: pulse .9s infinite; }
+  .orb.ended { background: radial-gradient(circle at 30% 30%, #fff, var(--sand)); }
+  @keyframes pulse { 0%{ box-shadow:0 0 0 0 rgba(58,117,100,.45);} 100%{ box-shadow:0 0 0 18px rgba(58,117,100,0);} }
+  .body { flex:1; min-width:0; }
+  .status { font-weight:600; font-size:15px; }
+  .heard { margin-top:4px; font-size:13px; color: var(--teal); min-height:18px; font-style: italic; overflow:hidden; text-overflow:ellipsis; }
+  .warn { margin-top:4px; font-size:12px; color: var(--mauve); }
+  .controls { display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+  button { font: inherit; cursor:pointer; border-radius:999px; border:1px solid var(--mauve); padding:7px 16px; background: var(--cream); color: var(--plum); }
+  button.primary { background: var(--mauve); color:#fff; border-color: var(--mauve); }
+  button:disabled { opacity:.5; cursor:default; }
+  label { font-size:12px; color: var(--teal); display:flex; gap:6px; align-items:center; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div id="orb" class="orb"></div>
+  <div class="body">
+    <div id="status" class="status">Ready</div>
+    <div id="heard" class="heard"></div>
+    <div id="warn" class="warn"></div>
+  </div>
+  <div class="controls">
+    <button id="main" class="primary">Start voice call</button>
+    <label><input type="checkbox" id="mute"> Mute Echo's voice</label>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var args = {}, started = false, paused = false, speaking = false, listening = false, pendingSend = false;
+  var lastSpoken = -1, recognition = null, idleRestarts = 0, sendTimer = null, speakTimer = null, counter = 0;
+  var $ = function (id) { return document.getElementById(id); };
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function post(msg) { msg.isStreamlitMessage = true; window.parent.postMessage(msg, "*"); }
+  function setHeight() { post({ type: "streamlit:setFrameHeight", height: document.documentElement.scrollHeight + 6 }); }
+  function send(value) { post({ type: "streamlit:setComponentValue", value: value, dataType: "json" }); }
+
+  function ui(state, text, heard) {
+    $("orb").className = "orb" + (state ? " " + state : "");
+    $("status").textContent = text;
+    if (heard !== undefined) $("heard").textContent = heard;
+    $("main").textContent = !started ? "Start voice call" : (paused ? "Resume" : "Pause");
+    setHeight();
+  }
+
+  function storeKey() { return "echo_voice_" + (args.session || "x"); }
+  function remember() { try { sessionStorage.setItem(storeKey(), String(lastSpoken)); } catch (e) {} }
+  function recall() { try { var v = sessionStorage.getItem(storeKey()); return v === null ? -1 : parseInt(v, 10); } catch (e) { return -1; } }
+
+  // ---------------------------------------------------------------- Echo speaks
+  function afterSpeech() {
+    clearTimeout(speakTimer);
+    speaking = false;
+    if (!started || paused) return;
+    if (args.active) startListening(); else ui("ended", "Call ended. Thank you!", "");
+  }
+
+  function speak(text) {
+    stopListening();
+    speaking = true;
+    ui("speaking", "Echo is speaking…", "");
+    if ($("mute").checked) { setTimeout(afterSpeech, 400); return; }
+    if (args.audio_b64) {
+      try {
+        var audio = new Audio("data:audio/mpeg;base64," + args.audio_b64);
+        audio.onended = afterSpeech;
+        audio.onerror = function () { speakBrowser(text); };
+        var p = audio.play();
+        if (p && p.catch) p.catch(function () { speakBrowser(text); });
+        speakTimer = setTimeout(afterSpeech, 30000);
+        return;
+      } catch (e) { /* fall through to the browser voice */ }
+    }
+    speakBrowser(text);
+  }
+
+  function speakBrowser(text) {
+    if (!("speechSynthesis" in window)) { afterSpeech(); return; }
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = args.lang || "en-US";
+      u.rate = 1.0;
+      var voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      var pick = voices.filter(function (v) { return /^en/i.test(v.lang) && /natural|online|google|samantha|aria|jenny/i.test(v.name); })[0] ||
+                 voices.filter(function (v) { return /^en/i.test(v.lang); })[0];
+      if (pick) u.voice = pick;
+      u.onend = afterSpeech;
+      u.onerror = afterSpeech;
+      clearTimeout(speakTimer);
+      speakTimer = setTimeout(afterSpeech, 4000 + text.length * 90);  // some browsers never fire onend
+      window.speechSynthesis.speak(u);
+    } catch (e) { afterSpeech(); }
+  }
+
+  // ---------------------------------------------------------------- Candidate speaks
+  function stopListening() {
+    listening = false;
+    if (recognition) { try { recognition.onend = null; recognition.abort(); } catch (e) {} recognition = null; }
+  }
+
+  function startListening() {
+    if (!SR) { $("warn").textContent = "This browser cannot listen. Use Chrome or Edge, or type your answers below."; ui("", "Echo spoke. Type your reply below.", ""); return; }
+    if (listening || pendingSend) return;
+    recognition = new SR();
+    recognition.lang = args.lang || "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    var finalText = "";
+    recognition.onresult = function (ev) {
+      var interim = "";
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+      }
+      ui("listening", "Listening…", (finalText + " " + interim).trim());
+    };
+    recognition.onerror = function (ev) {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        $("warn").textContent = "Microphone blocked. Allow it in the address bar, or type your answers below.";
+        listening = false; ui("", "Microphone is blocked", "");
+      }
+    };
+    recognition.onend = function () {
+      listening = false;
+      var said = finalText.trim();
+      if (said) {
+        idleRestarts = 0; pendingSend = true;
+        ui("", "Sending…", said);
+        counter += 1;
+        send({ id: String(Date.now()) + "-" + counter, text: said });
+        clearTimeout(sendTimer);
+        sendTimer = setTimeout(function () { pendingSend = false; if (args.active && started && !paused) startListening(); }, 20000);
+      } else if (started && !paused && args.active && idleRestarts < 6) {
+        idleRestarts += 1; startListening();
+      } else if (started && !paused) {
+        ui("", "I didn't hear anything. Press Resume to try again.", ""); paused = true; ui("", "Paused", "");
+      }
+    };
+    try { listening = true; recognition.start(); ui("listening", "Listening…", ""); }
+    catch (e) { listening = false; }
+  }
+
+  // ---------------------------------------------------------------- Streamlit plumbing
+  function onRender(a) {
+    var prevTurn = args.turn;
+    args = a || {};
+    if (!SR) $("warn").textContent = "Echo can speak here, but this browser cannot listen. Use Chrome or Edge, or type below.";
+    if (lastSpoken < 0) lastSpoken = Math.max(recall(), -1);
+    if (!started) { ui("", args.active === false ? "Call ended" : "Press start to talk with Echo", undefined); return; }
+    if (args.turn !== prevTurn || args.turn > lastSpoken) pendingSend = false;
+    if (typeof args.turn === "number" && args.turn > lastSpoken && args.echo_text) {
+      lastSpoken = args.turn; remember(); clearTimeout(sendTimer);
+      if (!paused) speak(args.echo_text);
+    }
+  }
+
+  $("main").addEventListener("click", function () {
+    if (!started) {
+      started = true; paused = false;
+      lastSpoken = typeof args.turn === "number" ? args.turn : 0; remember();
+      if (args.echo_text) speak(args.echo_text); else ui("", "Waiting for Echo…", "");
+    } else if (!paused) {
+      paused = true; stopListening();
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+      speaking = false; pendingSend = false; ui("", "Paused", "");
+    } else {
+      paused = false; idleRestarts = 0;
+      if (args.active) startListening(); else ui("ended", "Call ended. Thank you!", "");
+    }
+  });
+
+  window.addEventListener("message", function (ev) {
+    if (ev.data && ev.data.type === "streamlit:render") onRender(ev.data.args);
+  });
+  post({ type: "streamlit:componentReady", apiVersion: 1 });
+  setHeight();
+})();
+</script>
+</body>
+</html>

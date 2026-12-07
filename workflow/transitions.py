@@ -46,12 +46,16 @@ RULES: dict[tuple[S, S], Rule] = {
     (S.SCREENING_PENDING, S.SCREENING_COMPLETED_HR_REVIEW): Rule(),
     # GATE 2: screening progression
     (S.SCREENING_COMPLETED_HR_REVIEW, S.APPROVED_FOR_INTERVIEW): Rule(human_only=True, gate="screening_progression"),
+    # HR may also approve someone who could only be reached by email (no phone / no answer, then replied)
+    (S.APPROVED_FOR_SCREENING, S.APPROVED_FOR_INTERVIEW): Rule(human_only=True, gate="screening_progression"),
     (S.SCREENING_COMPLETED_HR_REVIEW, S.SCREENING_PENDING): Rule(human_only=True),  # re-screen
     # Agent 3
     (S.APPROVED_FOR_INTERVIEW, S.INTERVIEW_PROPOSED): Rule(),
     # GATE 3: invitation send approval
     (S.INTERVIEW_PROPOSED, S.INTERVIEW_SCHEDULED): Rule(human_only=True, gate="invitation_send"),
     (S.INTERVIEW_SCHEDULED, S.INTERVIEW_PROPOSED): Rule(human_only=True),  # reschedule
+    (S.INTERVIEW_SCHEDULED, S.APPROVED_FOR_INTERVIEW): Rule(human_only=True),  # interview cancelled, candidate stays approved
+    (S.INTERVIEW_PROPOSED, S.APPROVED_FOR_INTERVIEW): Rule(human_only=True),
     # Manual-review recovery (human decides where to resume)
     (S.NEEDS_MANUAL_REVIEW, S.RESUME_RECEIVED): Rule(human_only=True),
     (S.NEEDS_MANUAL_REVIEW, S.SCORED_HR_REVIEW): Rule(human_only=True),

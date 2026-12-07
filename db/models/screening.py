@@ -22,6 +22,13 @@ class Screening(Base):
     agent_interpretation: Mapped[str | None] = mapped_column(Text, nullable=True)
     recommended_next_step: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_simulated: Mapped[bool] = mapped_column(default=True)
+    questions: Mapped[list] = mapped_column(JSON, default=list)             # HR-approved question list
+    transcript: Mapped[list] = mapped_column(JSON, default=list)            # [{role, text, note}]
+    dialogue_state: Mapped[dict] = mapped_column(JSON, default=dict)        # resumable call state
+    queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)   # order calls are made in
+    invite_token: Mapped[str | None] = mapped_column(String, nullable=True, index=True)  # secret in the emailed link
+    invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    flags: Mapped[list] = mapped_column(JSON, default=list)                 # things HR should look at
     call_timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     reviewed_by: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -1,0 +1,3 @@
+looking for a backend python developer. someone who can build and maintain REST APIs with FastAPI,
+work with postgresql and SQL, and ship with docker. needs 3+ years experience. nice to have: AWS and
+CI/CD experience. work with the team to review code and write unit tests. hybrid, based in Lahore.

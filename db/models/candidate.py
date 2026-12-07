@@ -16,6 +16,10 @@ class Candidate(Base):
     email: Mapped[str | None] = mapped_column(String, nullable=True)
     phone: Mapped[str | None] = mapped_column(String, nullable=True)
     timezone: Mapped[str | None] = mapped_column(String, nullable=True)       # IANA, e.g. Asia/Karachi
+    address: Mapped[str | None] = mapped_column(String, nullable=True)
+    original_filename: Mapped[str | None] = mapped_column(String, nullable=True)
+    total_years_experience: Mapped[float | None] = mapped_column(nullable=True)
+    profile: Mapped[dict] = mapped_column(JSON, default=dict)   # extracted profile (skills, education, ...)
     resume_path: Mapped[str] = mapped_column(String)
     resume_sha256: Mapped[str | None] = mapped_column(String, index=True, nullable=True)  # dedupe
     parse_warnings: Mapped[list] = mapped_column(JSON, default=list)

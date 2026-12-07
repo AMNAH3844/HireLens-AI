@@ -1,0 +1,12 @@
+# Default scoring rubric. Weights must sum to 100 and can be edited per requisition.
+# Tier 1 (what the job description asks for): required_skills + experience = 75
+# Tier 2 (supporting evidence): projects + education + other = 25
+weights:
+  required_skills: 45
+  experience: 30
+  projects: 12
+  education: 8
+  other: 5
+justification: >
+  What the job description asks for (required skills and experience level) carries 75% of the score and is
+  checked first. Related work, education (only if the job requires it) and preferred skills refine the result.

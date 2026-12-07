@@ -1,0 +1,21 @@
+# HireLens-AI theme. Palette from the project colour board;
+# cream (#FAF5EC) and its darker tint are derived from the sand #DFBE8B.
+[theme]
+base = "light"
+primaryColor = "#3A7564"
+backgroundColor = "#FAF5EC"
+secondaryBackgroundColor = "#F3EBDB"
+textColor = "#33091B"
+font = "sans serif"
+
+[theme.sidebar]
+backgroundColor = "#072D33"
+secondaryBackgroundColor = "#0D3F47"
+textColor = "#FAF5EC"
+primaryColor = "#DFBE8B"
+
+[server]
+maxUploadSize = 10
+
+[browser]
+gatherUsageStats = false
